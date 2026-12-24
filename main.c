@@ -2,6 +2,8 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <assert.h>
+#include <raylib.h>
+#include <rlgl.h>
 
 typedef struct{
 
@@ -75,6 +77,52 @@ int main()
 
     printComponetMetadata(resistant);
     printComponetMetadata(DC_Source);
+
+
+        //--------------------------------------------------------------------------------------
+    const int screenWidth = 1600;
+    const int screenHeight = 800;
+
+    InitWindow(screenWidth, screenHeight, "raylib [core] example - basic window");
+
+    Camera2D camera = {0};
+    camera.zoom = 1.0f;
+
+    SetTargetFPS(60);               // Set our game to run at 60 frames-per-second
+    //--------------------------------------------------------------------------------------
+
+    // Main game loop
+    while (!WindowShouldClose())    // Detect window close button or ESC key
+    {
+        // Update
+        //----------------------------------------------------------------------------------
+        // TODO: Update your variables here
+        //----------------------------------------------------------------------------------
+
+        // Draw
+        //----------------------------------------------------------------------------------
+        BeginDrawing();
+
+            ClearBackground(RAYWHITE);
+
+            // DrawText("Congrats! You created your first window!", 190, 200, 20, LIGHTGRAY);
+            
+            BeginMode2D(camera);
+                rlPushMatrix();
+                    rlTranslatef(0, 10*250, 0);
+                    rlRotatef(90, 1, 0, 0);
+                    DrawGrid(500, 10);
+                rlPopMatrix();
+            EndMode2D();
+
+        EndDrawing();
+        //----------------------------------------------------------------------------------
+    }
+
+    // De-Initialization
+    //--------------------------------------------------------------------------------------
+    CloseWindow();        // Close window and OpenGL context
+    //--------------------------------------------------------------------------------------
 
     printf("Hello World\n");
     return 0;
