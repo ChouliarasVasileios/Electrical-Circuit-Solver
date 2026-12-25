@@ -7,14 +7,29 @@
 
 #define ImageDirectory "./ElectricalComponetsImages"
 #define ComponetPixelSize 32
+#define ComponetPadx 5
+#define ComponetPady 1
+
+typedef enum{
+    NONE,
+    CAPACITOR,
+    DC_SOURCE,
+    GROUND,
+    INDUCTOR,
+    RESISTOR,
+    END             // marks the end of a ComponetUI array, not a real componet
+} ComponetType;
+
 
 typedef struct {
 
     Rectangle rect;
     Texture2D texture;
     Color color;
+    ComponetType type;
 
 } ComponetUI;
+
 
 typedef struct {
 
@@ -41,13 +56,59 @@ bool ButtonHovered(ComponetUI* comp,Vector2 mousePosition){
     return false;
 }
 
-// Should be called outside the Begin - End (Drawing)
-bool ButtonClicked(Rectangle rect,Vector2 mousePosition){
+void ButtonsHovered(ComponetUI* comps,size_t lenght, Vector2 mousePosition){
 
-    
-return true;
+    for(size_t i = 0; i < lenght; ++i){
+        ButtonHovered(&comps[i],mousePosition);
+    }
 
+    return;
 }
+
+// Should be called outside the Begin - End (Drawing)
+bool ButtonClicked(ComponetUI* comp,Vector2 mousePosition){
+
+    if(ButtonHovered(comp, mousePosition) && IsMouseButtonReleased(0)){
+        return true;
+    }
+    return false;
+}
+
+void ButtonsClicked(ComponetUI* comps, Vector2 mousePosition){
+
+    size_t i = 0;
+    while(comps[i].type != END){
+        
+        if(ButtonClicked(&comps[i],mousePosition)){
+            switch (comps[i].type)
+            {
+            case CAPACITOR:
+                printf("Capacitor clicked\n");
+                break;
+            case DC_SOURCE:
+                printf("DC source clicked\n");
+                break;
+            case GROUND:
+                printf("Ground clicked\n");
+                break;
+            case INDUCTOR:
+                printf("Inductor clicked\n");
+                break;
+            case RESISTOR:
+                printf("Resistor clicked\n");
+                break;
+            default:
+                printf("Unknown componet clicked\n");
+                break;
+            }
+        }
+
+        ++i;
+    }
+
+    return;
+}
+
 
 Files GetDirectoryFiles(char* strDirectory){
 
@@ -76,14 +137,7 @@ Files GetDirectoryFiles(char* strDirectory){
 
         if(strcmp(directoryEntry->d_name,".") == 0 || strcmp(directoryEntry->d_name, "..") == 0){continue;}
 
-        // Copy the name: d_name points into memory owned by the DIR stream,
-        // which is reused by the next readdir() and freed by closedir().
-        files.fileNames[i] = strdup(directoryEntry->d_name);
-        if(files.fileNames[i] == NULL){
-            printf("Failed to allocate memory for a filename");
-            exit(1);
-        }
-        
+
         if(i > files.capacity - 1){
 
             files.capacity = 2 * files.capacity;
@@ -93,6 +147,15 @@ Files GetDirectoryFiles(char* strDirectory){
                 exit(1);
             }
         }
+
+        // Copy the name: d_name points into memory owned by the DIR stream,
+        // which is reused by the next readdir() and freed by closedir().
+        files.fileNames[i] = strdup(directoryEntry->d_name);
+        if(files.fileNames[i] == NULL){
+            printf("Failed to allocate memory for a filename");
+            exit(1);
+        }
+        
         i++;
         files.count = i;
     }
@@ -122,6 +185,79 @@ char* JoinStrings(char* str1, char* str2, char sep){
     return buffer;
 }
 
+char* SubString(char * str, size_t start,size_t end){
+    
+    if(end < start || end > StringLen(str) || start > StringLen(str) || end == start){
+        printf("Invalid indexing!");
+        exit(1);
+    }
+
+    char* outStr = malloc(sizeof(char)*(end - start + 1));
+    if(outStr == NULL){
+        printf("Failed to allocate memory for Substring");
+        exit(1);
+    }
+
+    size_t j = 0;
+    for(size_t i = 0; i < StringLen(str);++i){
+
+        if(i < start || i >= end){
+            continue;
+        }
+        outStr[j] = str[i];
+        ++j;
+    }
+    outStr[j] = '\0';
+    return outStr;
+}
+
+// Split the str sequence until it reach the first character from left to right
+// TODO : Generic Split to split for all the occured sep characters
+char** Split(char* str,char sep){
+
+    char** outStrArr = malloc(2 * sizeof(char *));
+    if(outStrArr == NULL){
+        printf("Failed to Allocate memory for **outStrArr");
+        exit(1);
+    }
+
+    size_t endIndex = 0;
+
+    for(size_t i = 0; i < StringLen(str);++i){
+        if(str[i] == sep){
+
+            if(i == 0 || i == StringLen(str)){
+                printf("Sep should not be an edge char");
+                exit(1);
+            }
+
+            endIndex = i;
+            break;
+        }
+    }
+
+    if(endIndex == 0){
+        printf("Sep %c not found int str %s",sep,str);
+    }
+
+
+    outStrArr[0] = SubString(str,0,endIndex);
+    outStrArr[1] = SubString(str,endIndex,StringLen(str));
+
+    return outStrArr;
+}
+
+Texture2D GetComponetsTexture(char* filename){
+
+    Image img = LoadImage(JoinStrings(ImageDirectory,filename,'/'));
+
+    Texture2D texture = LoadTextureFromImage(img);
+
+    UnloadImage(img);
+
+    return texture;
+}
+
 Texture2D* GetComponetsTextures(Files files){
 
     Texture2D* textures = malloc(files.count * sizeof(Texture2D));
@@ -132,38 +268,83 @@ Texture2D* GetComponetsTextures(Files files){
 
     for(size_t i = 0; i<files.count; i++){
 
-        Image img = LoadImage(JoinStrings(ImageDirectory,files.fileNames[i],'/'));
-
-        Texture2D texture = LoadTextureFromImage(img);
-        
-        textures[i] = texture;
-
-        UnloadImage(img);
-
+        textures[i] = GetComponetsTexture(files.fileNames[i]);
     }
 
     return textures;
 
 }
 
+// Maps an image file name to its type, e.g. "Capacitor32.png" -> CAPACITOR
+ComponetType ToComponetType(char* filename){
 
-int main(){
+    // "Capacitor32.png" -> "Capacitor" and "32.png"
+    char** parts = Split(filename,'3');
+    char* name = parts[0];
+
+    ComponetType type;
+
+    if(strcmp(name,"Capacitor") == 0) type = CAPACITOR;
+    else if(strcmp(name,"DC_Source") == 0) type = DC_SOURCE;
+    else if(strcmp(name,"Ground") == 0) type = GROUND;
+    else if(strcmp(name,"Inductor") == 0) type = INDUCTOR;
+    else if(strcmp(name,"Resistor") == 0) type = RESISTOR;
+    else type = NONE;
+
+    free(parts[0]);
+    free(parts[1]);
+    free(parts);
+
+    return type;
+}
+
+ComponetUI* InitElectricalComponets(){
 
     Files files  = GetDirectoryFiles(ImageDirectory);
+
+    ComponetUI* componetsUI = malloc(sizeof(ComponetUI)*(files.count + 1));   // +1 for the END element
+    if(componetsUI == NULL){
+        printf("Failed to allocate memory for the componetsUI!");
+        exit(1);
+    }
+
+    for(size_t i = 0; i < files.count; ++i){
+
+        componetsUI[i] = (ComponetUI) {
+            .rect = {i*(ComponetPixelSize + ComponetPadx),ComponetPady,ComponetPixelSize,ComponetPixelSize},
+            .texture = GetComponetsTexture(files.fileNames[i]),
+            .color = RED,
+            .type = ToComponetType(files.fileNames[i])
+        };
+
+    }
+
+    // Last element: loops stop when they reach type END
+    componetsUI[files.count] = (ComponetUI) { .type = END };
+
+    return componetsUI;
+}
+
+
+void DrawElectricalCompontsPalette(ComponetUI* componetsUI){
+
+    size_t i = 0;
+    while (componetsUI[i].type != END)
+    {
+        DrawElectricalComponetButtonUI(componetsUI[i]);
+        ++i;
+    }
+    return ;
+
+}
+
+
+int main(){
 
     InitWindow(1000,600,"TestTitle");
     SetTargetFPS(60);
 
-    Texture2D* textures = GetComponetsTextures(files);
-    
-    // ----
-    // Todo add image for resistant capacitor coil. use a funciton with a forloop to initialize this stuff.
-    ComponetUI DC_SourceUI = {
-        .rect = {150,150,ComponetPixelSize,ComponetPixelSize},
-        .texture = textures[0],
-        .color = RED
-    };
-
+    ComponetUI* componets =  InitElectricalComponets();
 
     char buffer[64];                                  // 1. you provide the memory
     snprintf(buffer, sizeof(buffer), "No position yet %f %f",-0.1,-0.1 );  // 2. write into it
@@ -174,20 +355,16 @@ int main(){
 
         snprintf(buffer, sizeof(buffer), "%f %f",mousePosition.x,mousePosition.y);  // 2. write into it
 
-        bool hovered = ButtonHovered(&DC_SourceUI,mousePosition);
+        ButtonsClicked(componets,mousePosition);
 
         BeginDrawing();
             ClearBackground(WHITE);
 
             DrawFPS(925,0);
 
-            DrawElectricalComponetButtonUI(DC_SourceUI);
+            DrawElectricalCompontsPalette(componets);
 
             DrawText(buffer,300,100,22,BLACK);
-
-            // DrawText("A sample test",100,100,10,RED);
-            // DrawLine(150,150,250,250,GREEN);
-            // DrawTexture(DC_SourceImageTexture,300,300,WHITE);
 
         EndDrawing();
 
