@@ -34,7 +34,13 @@ typedef struct {
 typedef struct {
     ComponetUI comp;
     Vector2 position;
-}PlacedComponetsUI;
+}PlacedComponetUI;
+
+typedef struct{
+    PlacedComponetUI* copms;
+    size_t count;
+    size_t capacity;
+}PlacedComponetsArrayUI;
 
 typedef struct {
 
@@ -64,10 +70,11 @@ void DrawMovingElectricalComponetButtonUI(ComponetUI comp, Vector2 mousePosition
     
 }
 
-void DrawPlacedElectricalComponetButtonUI(PlacedComponetsUI* placedComps, size_t length){
+//Passed by reference in case the array grew to much
+void DrawPlacedElectricalComponetButtonUI(PlacedComponetsArrayUI* placedCompsArray){
 
-    for(size_t i = 0; i < length; ++i){
-        DrawMovingElectricalComponetButtonUI(placedComps[i].comp,placedComps[i].position);
+    for(size_t i = 0; i < placedCompsArray->count; ++i){
+        DrawMovingElectricalComponetButtonUI(placedCompsArray->copms[i].comp,placedCompsArray->copms[i].position);
     }
 
 }
@@ -105,6 +112,7 @@ ComponetUI ButtonsClicked(ComponetUI* comps, Vector2 mousePosition){
     while(comps[i].type != END){
         
         if(ButtonClicked(&comps[i],mousePosition)){
+            comps[i].color = WHITE; // TODO: Reset Color to default | Temp solution
             return comps[i];
         }
 
@@ -138,6 +146,35 @@ ComponetUI ButtonsClicked(ComponetUI* comps, Vector2 mousePosition){
     return comps[i];
 }
 
+// Pass be Reference and chane it only if need it
+void GetSelectedComponetUI(ComponetUI* selectedComp,ComponetUI* componets,Vector2 mousePosition){
+
+    ComponetUI clickedComp = ButtonsClicked(componets,mousePosition);
+
+    if(clickedComp.type != END){
+        *selectedComp = clickedComp;
+    }
+
+}
+
+void AddComponetsToPlacedArray(PlacedComponetsArrayUI* placedCompsArray, ComponetUI selectedComp,Vector2 mousePosition){
+
+    if(selectedComp.type != NONE && IsMouseButtonReleased(1)){
+
+        if(placedCompsArray->count >= placedCompsArray->capacity){
+            placedCompsArray->capacity = placedCompsArray->capacity * 2;
+            placedCompsArray->copms = realloc(placedCompsArray->copms,sizeof(PlacedComponetUI)*placedCompsArray->capacity);
+        }
+
+        placedCompsArray->copms[placedCompsArray->count] = (PlacedComponetUI){
+            .comp = selectedComp,
+            .position = mousePosition
+        };
+
+        ++placedCompsArray->count;
+    }
+
+}
 
 Files GetDirectoryFiles(char* strDirectory){
 
@@ -375,11 +412,12 @@ int main(){
 
     ComponetUI* componets =  InitElectricalComponets();
 
-    PlacedComponetsUI* placedComponets = malloc(sizeof(PlacedComponetsUI)*PlacedComponetsInitLength);
-    size_t capacityPlacedComponets = PlacedComponetsInitLength;
-    size_t placedComponetCounter = 0;
+    PlacedComponetsArrayUI placedCompsArray = {
+        .copms = malloc(sizeof(PlacedComponetUI)*PlacedComponetsInitLength),
+        .count = 0,
+        .capacity = PlacedComponetsInitLength
+    };
 
-    ComponetUI clickedComp;
     ComponetUI selectedComp;
 
     char buffer[64];                                  // 1. you provide the memory
@@ -389,14 +427,12 @@ int main(){
 
         Vector2 mousePosition = GetMousePosition();
 
-        snprintf(buffer, sizeof(buffer), "%f %f",mousePosition.x,mousePosition.y);  // 2. write into it
+        snprintf(buffer, sizeof(buffer), "(%4.f,%4.f)",mousePosition.x,mousePosition.y);  // 2. write into it
 
-        clickedComp = ButtonsClicked(componets,mousePosition);
+        GetSelectedComponetUI(&selectedComp,componets,mousePosition);
+
+        AddComponetsToPlacedArray(&placedCompsArray,selectedComp,mousePosition);
         
-        if(clickedComp.type != END){
-            selectedComp = clickedComp;
-        }
-
         BeginDrawing();
             ClearBackground(WHITE);
 
@@ -406,24 +442,9 @@ int main(){
 
             DrawMovingElectricalComponetButtonUI(selectedComp,mousePosition);
 
-            if(selectedComp.type != NONE && IsMouseButtonReleased(1)){
+            DrawPlacedElectricalComponetButtonUI(&placedCompsArray);
 
-                if(placedComponetCounter >= capacityPlacedComponets){
-                    capacityPlacedComponets = capacityPlacedComponets * 2;
-                    placedComponets = realloc(placedComponets,sizeof(PlacedComponetsUI)*capacityPlacedComponets);
-                }
-
-                placedComponets[placedComponetCounter] = (PlacedComponetsUI){
-                    .comp = selectedComp,
-                    .position = mousePosition
-                };
-
-                ++placedComponetCounter;
-            }
-            
-            DrawPlacedElectricalComponetButtonUI(placedComponets,placedComponetCounter);
-
-            DrawText(buffer,300,100,22,BLACK);
+            DrawText(buffer,910,580,18,BLACK);
 
         EndDrawing();
 
