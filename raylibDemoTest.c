@@ -10,6 +10,8 @@
 #define ComponetPadx 5
 #define ComponetPady 1
 #define PlacedComponetsInitLength 5
+#define ComponetTerminalsLenght 3
+#define ComponetTerminalsColor RED
 
 typedef enum{
     NONE,
@@ -22,12 +24,20 @@ typedef enum{
 } ComponetType;
 
 
+typedef struct{
+    bool left;
+    bool right;
+    bool top;
+    bool bottom;
+} Terminals;
+
 typedef struct {
 
     Rectangle rect;
     Texture2D texture;
     Color color;
     ComponetType type;
+    Terminals terminals;
 
 } ComponetUI;
 
@@ -51,13 +61,66 @@ typedef struct {
 } Files;
 
 
+Terminals GetComponetTerminalsByType(ComponetType type){
+    switch (type){
+        case CAPACITOR:
+            return (Terminals){true,true,false,false};
+        case DC_SOURCE:
+            return (Terminals){true,true,false,false};
+        case GROUND:
+            return (Terminals){false,false,true,false};
+        case INDUCTOR:
+            return (Terminals){true,true,false,false};
+        case RESISTOR:
+            return (Terminals){true,true,false,false};
+        default:
+            return (Terminals){false,false,false,false};
+    }
+}
+
+void DrawComponetTerminals(PlacedComponetUI placedComp){
+
+    if(placedComp.comp.terminals.left){
+        Vector2 center = {
+            .x = placedComp.position.x,
+            .y = placedComp.position.y + ComponetPixelSize/2
+        };
+        DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
+    }
+
+    if(placedComp.comp.terminals.right){
+        Vector2 center = {
+            .x = placedComp.position.x + ComponetPixelSize,
+            .y = placedComp.position.y + ComponetPixelSize/2
+        };
+        DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
+    }
+
+    if(placedComp.comp.terminals.top){
+        Vector2 center = {
+            .x = placedComp.position.x + ComponetPixelSize/2,
+            .y = placedComp.position.y
+        };
+        DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
+    }
+
+    if(placedComp.comp.terminals.bottom){
+        Vector2 center = {
+            .x = placedComp.position.x + ComponetPixelSize/2,
+            .y = placedComp.position.y + ComponetPixelSize
+        };
+        DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
+    }
+    // Need to draw the terminal of each componet
+    
+}
+
 
 // Should be called inside the Begin - End (Drawing)
 void DrawElectricalComponetButtonUI(ComponetUI comp){
 
     DrawRectangleRec(comp.rect,comp.color);
     DrawTexture(comp.texture,comp.rect.x,comp.rect.y,WHITE);
-
 }
 
 void DrawMovingElectricalComponetButtonUI(ComponetUI comp, Vector2 mousePosition){
@@ -75,6 +138,7 @@ void DrawPlacedElectricalComponetButtonUI(PlacedComponetsArrayUI* placedCompsArr
 
     for(size_t i = 0; i < placedCompsArray->count; ++i){
         DrawMovingElectricalComponetButtonUI(placedCompsArray->copms[i].comp,placedCompsArray->copms[i].position);
+        DrawComponetTerminals(placedCompsArray->copms[i]);
     }
 
 }
@@ -380,7 +444,8 @@ ComponetUI* InitElectricalComponets(){
             .rect = {i*(ComponetPixelSize + ComponetPadx),ComponetPady,ComponetPixelSize,ComponetPixelSize},
             .texture = GetComponetsTexture(files.fileNames[i]),
             .color = RED,
-            .type = ToComponetType(files.fileNames[i])
+            .type = ToComponetType(files.fileNames[i]),
+            .terminals = GetComponetTerminalsByType(ToComponetType(files.fileNames[i]))
         };
 
     }
