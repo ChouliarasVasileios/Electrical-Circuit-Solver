@@ -9,6 +9,7 @@
 #define ComponetPixelSize 32
 #define ComponetPadx 5
 #define ComponetPady 1
+#define PlacedComponetsInitLength 5
 
 typedef enum{
     NONE,
@@ -30,6 +31,10 @@ typedef struct {
 
 } ComponetUI;
 
+typedef struct {
+    ComponetUI comp;
+    Vector2 position;
+}PlacedComponetsUI;
 
 typedef struct {
 
@@ -39,11 +44,31 @@ typedef struct {
 
 } Files;
 
+
+
 // Should be called inside the Begin - End (Drawing)
 void DrawElectricalComponetButtonUI(ComponetUI comp){
 
     DrawRectangleRec(comp.rect,comp.color);
     DrawTexture(comp.texture,comp.rect.x,comp.rect.y,WHITE);
+
+}
+
+void DrawMovingElectricalComponetButtonUI(ComponetUI comp, Vector2 mousePosition){
+
+    // Need to validate that we pass by value and not by reference cause we will have problems
+    // A temp solution could be to create a new coponetUI and copy the values
+    comp.rect.x = mousePosition.x;
+    comp.rect.y = mousePosition.y;
+    DrawElectricalComponetButtonUI(comp);
+    
+}
+
+void DrawPlacedElectricalComponetButtonUI(PlacedComponetsUI* placedComps, size_t length){
+
+    for(size_t i = 0; i < length; ++i){
+        DrawMovingElectricalComponetButtonUI(placedComps[i].comp,placedComps[i].position);
+    }
 
 }
 
@@ -74,39 +99,43 @@ bool ButtonClicked(ComponetUI* comp,Vector2 mousePosition){
     return false;
 }
 
-void ButtonsClicked(ComponetUI* comps, Vector2 mousePosition){
+ComponetUI ButtonsClicked(ComponetUI* comps, Vector2 mousePosition){
 
     size_t i = 0;
     while(comps[i].type != END){
         
         if(ButtonClicked(&comps[i],mousePosition)){
-            switch (comps[i].type)
-            {
-            case CAPACITOR:
-                printf("Capacitor clicked\n");
-                break;
-            case DC_SOURCE:
-                printf("DC source clicked\n");
-                break;
-            case GROUND:
-                printf("Ground clicked\n");
-                break;
-            case INDUCTOR:
-                printf("Inductor clicked\n");
-                break;
-            case RESISTOR:
-                printf("Resistor clicked\n");
-                break;
-            default:
-                printf("Unknown componet clicked\n");
-                break;
-            }
+            return comps[i];
         }
+
+        // if(ButtonClicked(&comps[i],mousePosition)){
+        //     switch (comps[i].type)
+        //     {
+        //     case CAPACITOR:
+        //         printf("Capacitor clicked\n");
+        //         break;
+        //     case DC_SOURCE:
+        //         printf("DC source clicked\n");
+        //         break;
+        //     case GROUND:
+        //         printf("Ground clicked\n");
+        //         break;
+        //     case INDUCTOR:
+        //         printf("Inductor clicked\n");
+        //         break;
+        //     case RESISTOR:
+        //         printf("Resistor clicked\n");
+        //         break;
+        //     default:
+        //         printf("Unknown componet clicked\n");
+        //         break;
+        //     }
+        // }
 
         ++i;
     }
 
-    return;
+    return comps[i];
 }
 
 
@@ -346,6 +375,13 @@ int main(){
 
     ComponetUI* componets =  InitElectricalComponets();
 
+    PlacedComponetsUI* placedComponets = malloc(sizeof(PlacedComponetsUI)*PlacedComponetsInitLength);
+    size_t capacityPlacedComponets = PlacedComponetsInitLength;
+    size_t placedComponetCounter = 0;
+
+    ComponetUI clickedComp;
+    ComponetUI selectedComp;
+
     char buffer[64];                                  // 1. you provide the memory
     snprintf(buffer, sizeof(buffer), "No position yet %f %f",-0.1,-0.1 );  // 2. write into it
 
@@ -355,7 +391,11 @@ int main(){
 
         snprintf(buffer, sizeof(buffer), "%f %f",mousePosition.x,mousePosition.y);  // 2. write into it
 
-        ButtonsClicked(componets,mousePosition);
+        clickedComp = ButtonsClicked(componets,mousePosition);
+        
+        if(clickedComp.type != END){
+            selectedComp = clickedComp;
+        }
 
         BeginDrawing();
             ClearBackground(WHITE);
@@ -363,6 +403,25 @@ int main(){
             DrawFPS(925,0);
 
             DrawElectricalCompontsPalette(componets);
+
+            DrawMovingElectricalComponetButtonUI(selectedComp,mousePosition);
+
+            if(selectedComp.type != NONE && IsMouseButtonReleased(1)){
+
+                if(placedComponetCounter >= capacityPlacedComponets){
+                    capacityPlacedComponets = capacityPlacedComponets * 2;
+                    placedComponets = realloc(placedComponets,sizeof(PlacedComponetsUI)*capacityPlacedComponets);
+                }
+
+                placedComponets[placedComponetCounter] = (PlacedComponetsUI){
+                    .comp = selectedComp,
+                    .position = mousePosition
+                };
+
+                ++placedComponetCounter;
+            }
+            
+            DrawPlacedElectricalComponetButtonUI(placedComponets,placedComponetCounter);
 
             DrawText(buffer,300,100,22,BLACK);
 
