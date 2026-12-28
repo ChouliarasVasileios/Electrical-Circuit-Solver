@@ -5,6 +5,9 @@
 #include <dirent.h>
 #include <string.h>
 
+#define WindowWidth 1600
+#define WindowHeight 900
+#define FPS 60
 #define ImageDirectory "./ElectricalComponetsImages"
 #define ComponetPixelSize 32
 #define ComponetPadx 5
@@ -41,14 +44,8 @@ typedef struct {
 
 } ComponetUI;
 
-//need to be remove cause we need to pass the coords to the comp.rect and not to a separate vector
-typedef struct {
-    ComponetUI comp;
-    Vector2 position;
-}PlacedComponetUI;
-
 typedef struct{
-    PlacedComponetUI* copms;
+    ComponetUI* copms;
     size_t count;
     size_t capacity;
 }PlacedComponetsArrayUI;
@@ -79,36 +76,36 @@ Terminals GetComponetTerminalsByType(ComponetType type){
     }
 }
 
-void DrawComponetTerminals(PlacedComponetUI placedComp){
+void DrawComponetTerminals(ComponetUI placedComp){
 
-    if(placedComp.comp.terminals.left){
+    if(placedComp.terminals.left){
         Vector2 center = {
-            .x = placedComp.position.x,
-            .y = placedComp.position.y + ComponetPixelSize/2
+            .x = placedComp.rect.x,
+            .y = placedComp.rect.y + ComponetPixelSize/2
         };
         DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
     }
 
-    if(placedComp.comp.terminals.right){
+    if(placedComp.terminals.right){
         Vector2 center = {
-            .x = placedComp.position.x + ComponetPixelSize,
-            .y = placedComp.position.y + ComponetPixelSize/2
+            .x = placedComp.rect.x + ComponetPixelSize,
+            .y = placedComp.rect.y + ComponetPixelSize/2
         };
         DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
     }
 
-    if(placedComp.comp.terminals.top){
+    if(placedComp.terminals.top){
         Vector2 center = {
-            .x = placedComp.position.x + ComponetPixelSize/2,
-            .y = placedComp.position.y
+            .x = placedComp.rect.x + ComponetPixelSize/2,
+            .y = placedComp.rect.y
         };
         DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
     }
 
-    if(placedComp.comp.terminals.bottom){
+    if(placedComp.terminals.bottom){
         Vector2 center = {
-            .x = placedComp.position.x + ComponetPixelSize/2,
-            .y = placedComp.position.y + ComponetPixelSize
+            .x = placedComp.rect.x + ComponetPixelSize/2,
+            .y = placedComp.rect.y + ComponetPixelSize
         };
         DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
     }
@@ -142,7 +139,12 @@ void DrawMovingElectricalComponetButtonUI(ComponetUI* comp, Vector2 mousePositio
 void DrawPlacedElectricalComponetButtonUI(PlacedComponetsArrayUI* placedCompsArray){
 
     for(size_t i = 0; i < placedCompsArray->count; ++i){
-        DrawMovingElectricalComponetButtonUI(&placedCompsArray->copms[i].comp,placedCompsArray->copms[i].position);
+        Rectangle rectPosition = placedCompsArray->copms[i].rect;
+        Vector2 position = {
+            .x = rectPosition.x,
+            .y = rectPosition.y
+        };
+        DrawMovingElectricalComponetButtonUI(&placedCompsArray->copms[i],position);
         DrawComponetTerminals(placedCompsArray->copms[i]);
     }
 
@@ -200,7 +202,6 @@ ComponetUI ButtonsClicked(ComponetUI* comps, Vector2 mousePosition){
     return comps[i];
 }
 
-// Pass be Reference and chane it only if need it
 void GetSelectedComponetUI(ComponetUI* selectedComp,ComponetUI* componets,Vector2 mousePosition){
 
     ComponetUI clickedComp = ButtonsClicked(componets,mousePosition);
@@ -211,26 +212,6 @@ void GetSelectedComponetUI(ComponetUI* selectedComp,ComponetUI* componets,Vector
 
 }
 
-void GetSelectedPlacedComponetUI(ComponetUI* selectedPlacedComp, PlacedComponetsArrayUI* placedCompsArray,Vector2 mousePosition){
-
-    for(size_t i = 0; i < placedCompsArray->count; ++i){
-
-        if(ButtonIsPressed(&placedCompsArray->copms[i].comp,mousePosition)){
-
-            placedCompsArray->copms[i].comp.color = LIGHTGRAY;
-
-            // selectedPlacedComp = &placedCompsArray->copms[i].comp;
-            // Move around
-            
-            break;
-
-        }
-
-        // if other button is pressed remove the item form placedCompsArray
-
-    }
-
-}
 
 void AddComponetsToPlacedArray(PlacedComponetsArrayUI* placedCompsArray, ComponetUI selectedComp,Vector2 mousePosition){
 
@@ -238,13 +219,15 @@ void AddComponetsToPlacedArray(PlacedComponetsArrayUI* placedCompsArray, Compone
 
         if(placedCompsArray->count >= placedCompsArray->capacity){
             placedCompsArray->capacity = placedCompsArray->capacity * 2;
-            placedCompsArray->copms = realloc(placedCompsArray->copms,sizeof(PlacedComponetUI)*placedCompsArray->capacity);
+            placedCompsArray->copms = realloc(placedCompsArray->copms,sizeof(ComponetUI)*placedCompsArray->capacity);
         }
 
-        placedCompsArray->copms[placedCompsArray->count] = (PlacedComponetUI){
-            .comp = selectedComp,
-            .position = mousePosition
-        };
+        // Modify the position to the current position
+        selectedComp.rect.x = mousePosition.x;
+        selectedComp.rect.y = mousePosition.y;
+
+        // Then add it to the array
+        placedCompsArray->copms[placedCompsArray->count] = selectedComp;
 
         ++placedCompsArray->count;
     }
@@ -486,35 +469,38 @@ void DrawElectricalCompontsPalette(ComponetUI* componetsUI){
 
 }
 
+void DrawWorkSpace(void){
+    // TODO : make only the componets to be on the workspace not everywhere
+}
+
+void DrawInfo(Vector2 mousePosition){
+    char buffer[12];
+    snprintf(buffer, sizeof(char)*12, "(%4.f,%4.f)",mousePosition.x,mousePosition.y);  // 2. write into it
+    DrawText(buffer,WindowWidth - 120,WindowHeight - 20,20,BLACK);
+    DrawFPS(WindowWidth-75,0);
+}
 
 int main(){
 
-    InitWindow(1000,600,"TestTitle");
-    SetTargetFPS(60);
+    InitWindow(WindowWidth,WindowHeight,"Simple Electrical Circuit Solver");
+    SetTargetFPS(FPS);
 
     ComponetUI* componets =  InitElectricalComponets();
 
     PlacedComponetsArrayUI placedCompsArray = {
-        .copms = malloc(sizeof(PlacedComponetUI)*PlacedComponetsInitLength),
+        .copms = malloc(sizeof(ComponetUI)*PlacedComponetsInitLength),
         .count = 0,
         .capacity = PlacedComponetsInitLength
     };
 
     ComponetUI selectedComp;
-    ComponetUI selectedPlacedComp;
-
-    char buffer[64];                                  // 1. you provide the memory
-    snprintf(buffer, sizeof(buffer), "No position yet %f %f",-0.1,-0.1 );  // 2. write into it
+    // ComponetUI selectedPlacedComp;
 
     while(!WindowShouldClose()){
 
         Vector2 mousePosition = GetMousePosition();
 
-        snprintf(buffer, sizeof(buffer), "(%4.f,%4.f)",mousePosition.x,mousePosition.y);  // 2. write into it
-
         GetSelectedComponetUI(&selectedComp,componets,mousePosition);
-
-        GetSelectedPlacedComponetUI(&selectedPlacedComp,&placedCompsArray,mousePosition);
 
         AddComponetsToPlacedArray(&placedCompsArray,selectedComp,mousePosition);
 
@@ -525,7 +511,7 @@ int main(){
         BeginDrawing();
             ClearBackground(WHITE);
 
-            DrawFPS(925,0);
+            DrawInfo(mousePosition);
 
             DrawElectricalCompontsPalette(componets);
 
@@ -533,10 +519,6 @@ int main(){
 
             DrawPlacedElectricalComponetButtonUI(&placedCompsArray);
 
-            // We move the selectedPlaced componets to change position
-            // DrawMovingElectricalComponetButtonUI(&selectedPlacedComp,mousePosition);
-
-            DrawText(buffer,910,580,18,BLACK);
 
         EndDrawing();
 
