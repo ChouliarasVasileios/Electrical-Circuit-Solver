@@ -41,6 +41,7 @@ typedef struct {
 
 } ComponetUI;
 
+//need to be remove cause we need to pass the coords to the comp.rect and not to a separate vector
 typedef struct {
     ComponetUI comp;
     Vector2 position;
@@ -123,13 +124,17 @@ void DrawElectricalComponetButtonUI(ComponetUI comp){
     DrawTexture(comp.texture,comp.rect.x,comp.rect.y,WHITE);
 }
 
-void DrawMovingElectricalComponetButtonUI(ComponetUI comp, Vector2 mousePosition){
+void DrawMovingElectricalComponetButtonUI(ComponetUI* comp, Vector2 mousePosition){
+
+    if(comp->type == NONE){
+        return; // Do nothing;
+    }
 
     // Need to validate that we pass by value and not by reference cause we will have problems
     // A temp solution could be to create a new coponetUI and copy the values
-    comp.rect.x = mousePosition.x;
-    comp.rect.y = mousePosition.y;
-    DrawElectricalComponetButtonUI(comp);
+    comp->rect.x = mousePosition.x;
+    comp->rect.y = mousePosition.y;
+    DrawElectricalComponetButtonUI(*comp);
     
 }
 
@@ -137,7 +142,7 @@ void DrawMovingElectricalComponetButtonUI(ComponetUI comp, Vector2 mousePosition
 void DrawPlacedElectricalComponetButtonUI(PlacedComponetsArrayUI* placedCompsArray){
 
     for(size_t i = 0; i < placedCompsArray->count; ++i){
-        DrawMovingElectricalComponetButtonUI(placedCompsArray->copms[i].comp,placedCompsArray->copms[i].position);
+        DrawMovingElectricalComponetButtonUI(&placedCompsArray->copms[i].comp,placedCompsArray->copms[i].position);
         DrawComponetTerminals(placedCompsArray->copms[i]);
     }
 
@@ -170,6 +175,15 @@ bool ButtonClicked(ComponetUI* comp,Vector2 mousePosition){
     return false;
 }
 
+bool ButtonIsPressed(ComponetUI* comp, Vector2 mousePosition){
+
+    if(ButtonHovered(comp, mousePosition) && IsMouseButtonDown(0)){
+        return true;
+    }
+    return false;
+    
+}
+
 ComponetUI ButtonsClicked(ComponetUI* comps, Vector2 mousePosition){
 
     size_t i = 0;
@@ -179,30 +193,6 @@ ComponetUI ButtonsClicked(ComponetUI* comps, Vector2 mousePosition){
             comps[i].color = WHITE; // TODO: Reset Color to default | Temp solution
             return comps[i];
         }
-
-        // if(ButtonClicked(&comps[i],mousePosition)){
-        //     switch (comps[i].type)
-        //     {
-        //     case CAPACITOR:
-        //         printf("Capacitor clicked\n");
-        //         break;
-        //     case DC_SOURCE:
-        //         printf("DC source clicked\n");
-        //         break;
-        //     case GROUND:
-        //         printf("Ground clicked\n");
-        //         break;
-        //     case INDUCTOR:
-        //         printf("Inductor clicked\n");
-        //         break;
-        //     case RESISTOR:
-        //         printf("Resistor clicked\n");
-        //         break;
-        //     default:
-        //         printf("Unknown componet clicked\n");
-        //         break;
-        //     }
-        // }
 
         ++i;
     }
@@ -217,6 +207,27 @@ void GetSelectedComponetUI(ComponetUI* selectedComp,ComponetUI* componets,Vector
 
     if(clickedComp.type != END){
         *selectedComp = clickedComp;
+    }
+
+}
+
+void GetSelectedPlacedComponetUI(ComponetUI* selectedPlacedComp, PlacedComponetsArrayUI* placedCompsArray,Vector2 mousePosition){
+
+    for(size_t i = 0; i < placedCompsArray->count; ++i){
+
+        if(ButtonIsPressed(&placedCompsArray->copms[i].comp,mousePosition)){
+
+            placedCompsArray->copms[i].comp.color = LIGHTGRAY;
+
+            // selectedPlacedComp = &placedCompsArray->copms[i].comp;
+            // Move around
+            
+            break;
+
+        }
+
+        // if other button is pressed remove the item form placedCompsArray
+
     }
 
 }
@@ -239,6 +250,12 @@ void AddComponetsToPlacedArray(PlacedComponetsArrayUI* placedCompsArray, Compone
     }
 
 }
+
+// Need to remove an item from the array and then shift left all the other items to fix the indexing
+// reduce the count
+// void PopComponetFromPlaceArray(PlacedComponetsArrayUI* placedCompsArray, ComponetUI selectedComp,size_t selectedCompIndex){
+
+// }
 
 Files GetDirectoryFiles(char* strDirectory){
 
@@ -484,6 +501,7 @@ int main(){
     };
 
     ComponetUI selectedComp;
+    ComponetUI selectedPlacedComp;
 
     char buffer[64];                                  // 1. you provide the memory
     snprintf(buffer, sizeof(buffer), "No position yet %f %f",-0.1,-0.1 );  // 2. write into it
@@ -496,8 +514,14 @@ int main(){
 
         GetSelectedComponetUI(&selectedComp,componets,mousePosition);
 
+        GetSelectedPlacedComponetUI(&selectedPlacedComp,&placedCompsArray,mousePosition);
+
         AddComponetsToPlacedArray(&placedCompsArray,selectedComp,mousePosition);
-        
+
+        if(IsKeyReleased(KEY_R)){
+            selectedComp = (ComponetUI){.type = NONE};
+        }
+
         BeginDrawing();
             ClearBackground(WHITE);
 
@@ -505,9 +529,12 @@ int main(){
 
             DrawElectricalCompontsPalette(componets);
 
-            DrawMovingElectricalComponetButtonUI(selectedComp,mousePosition);
+            DrawMovingElectricalComponetButtonUI(&selectedComp,mousePosition);
 
             DrawPlacedElectricalComponetButtonUI(&placedCompsArray);
+
+            // We move the selectedPlaced componets to change position
+            // DrawMovingElectricalComponetButtonUI(&selectedPlacedComp,mousePosition);
 
             DrawText(buffer,910,580,18,BLACK);
 
