@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <dirent.h>
 #include <string.h>
+#include <uuid/uuid.h>
 
 #define WindowWidth 1600
 #define WindowHeight 900
@@ -16,6 +17,18 @@
 #define ComponetTerminalsLenght 3
 #define ComponetTerminalsColor RED
 
+// Forward Declaration
+
+typedef struct ComponetUI ComponetUI;
+typedef struct ComponetsArrayUI ComponetsArrayUI;
+
+typedef struct {
+
+    bool (*func) (int button);
+    int button;
+
+}OnClickCallback;
+
 typedef enum{
     NONE,
     CAPACITOR,
@@ -23,19 +36,25 @@ typedef enum{
     GROUND,
     INDUCTOR,
     RESISTOR,
-    END             // marks the end of a ComponetUI array, not a real componet
 } ComponetType;
-
 
 typedef struct{
     bool left;
     bool right;
     bool top;
     bool bottom;
+
+    // Null ptr if bool is false or not connected to anything else yet
+    // ComponetUI* leftComp;
+    // ComponetUI* rightComp;
+    // ComponetUI* topComp;
+    // ComponetUI* bottomComp;
+
 } Terminals;
 
-typedef struct {
+struct ComponetUI {
 
+    uuid_t id;
     Rectangle rect;
     Texture2D texture;
     Color color;
@@ -43,13 +62,21 @@ typedef struct {
     Terminals terminals;
     bool isInWorkSpace;
 
-} ComponetUI;
+};
 
-typedef struct{
+struct ComponetsArrayUI{
     ComponetUI* copms;
     size_t count;
     size_t capacity;
-}ComponetsArrayUI;
+};
+
+typedef struct{
+
+    size_t index;
+    ComponetsArrayUI* array;
+    ComponetUI comp;
+
+} ComponetUIMetadata;
 
 typedef struct {
 
@@ -154,56 +181,42 @@ bool ButtonHovered(ComponetUI* comp,Vector2 mousePosition){
     return false;
 }
 
-void ButtonsHovered(ComponetUI* comps,size_t lenght, Vector2 mousePosition){
 
-    for(size_t i = 0; i < lenght; ++i){
-        ButtonHovered(&comps[i],mousePosition);
+// Should be called outside the Begin - End (Drawing)
+bool isClicked(ComponetUI* comp,Vector2 mousePosition, OnClickCallback* onclick){
+
+    if(ButtonHovered(comp, mousePosition) && onclick->func(onclick->button)){
+        return true;
+    }
+    return false;
+}
+
+void SelectComponetOnClick(ComponetUIMetadata* outMetadata,ComponetsArrayUI* array, Vector2 mousePosition,OnClickCallback* onclick){
+
+    for(size_t i = 0; i < array->count; ++i){
+        
+        if(isClicked(&array->copms[i],mousePosition,onclick)){
+            array->copms[i].color = WHITE; // TODO: Reset Color to default | Temp solution
+            
+            (*outMetadata) = (ComponetUIMetadata){
+                .index = i,
+                .array = array,
+                .comp = array->copms[i]
+            };
+
+        }
     }
 
     return;
 }
 
-// Should be called outside the Begin - End (Drawing)
-bool ButtonClicked(ComponetUI* comp,Vector2 mousePosition){
+ComponetUIMetadata InitComponetUIMetadata(void){
 
-    if(ButtonHovered(comp, mousePosition) && IsMouseButtonReleased(0)){
-        return true;
-    }
-    return false;
-}
-
-bool ButtonIsPressed(ComponetUI* comp, Vector2 mousePosition){
-
-    if(ButtonHovered(comp, mousePosition) && IsMouseButtonDown(0)){
-        return true;
-    }
-    return false;
-    
-}
-
-
-ComponetUI ButtonsClicked(ComponetsArrayUI* array, Vector2 mousePosition){
-
-    for(size_t i = 0; i < array->count; ++i){
-        
-        if(ButtonClicked(&array->copms[i],mousePosition)){
-            array->copms[i].color = WHITE; // TODO: Reset Color to default | Temp solution
-            return array->copms[i];
-        }
-    }
-
-    return (ComponetUI) {
-        .type = NONE,
+    return (ComponetUIMetadata){
+        .index = -1,
+        .array = NULL,
+        .comp = (ComponetUI){.type = NONE}
     };
-}
-
-void GetSelectedComponetUI(ComponetUI* selectedComp,ComponetsArrayUI* array,Vector2 mousePosition){
-
-    ComponetUI clickedComp = ButtonsClicked(array,mousePosition);
-
-    if(clickedComp.type != NONE){
-        *selectedComp = clickedComp;
-    }
 
 }
 
@@ -472,8 +485,6 @@ ComponetsArrayUI InitElectricalComponets(){
     return componetsPalette;
 }
 
-
-
 void DrawWorkSpace(void){
     // TODO : make only the componets to be on the workspace not everywhere
 }
@@ -494,19 +505,39 @@ int main(){
 
     ComponetsArrayUI workSpaceCompsArray = InitArrayUI();
 
-    ComponetUI selectedComp;
-    // ComponetUI selectedPlacedComp;
+    OnClickCallback selectPaletteCallback = {
+            .func = IsMouseButtonReleased,
+            .button = 0
+        };
+
+    OnClickCallback selectWorkspaceCallback = {
+        .func = IsMouseButtonDown,
+        .button = 0
+    };
+
+    ComponetUIMetadata selectedCompMetadata = InitComponetUIMetadata();
+    ComponetUIMetadata selectedWorkSpaceCompMetadata = InitComponetUIMetadata();
 
     while(!WindowShouldClose()){
 
         Vector2 mousePosition = GetMousePosition();
 
-        GetSelectedComponetUI(&selectedComp,&componets,mousePosition);
+        // Get Componet from palette to place in workspace
+        SelectComponetOnClick(&selectedCompMetadata,&componets,mousePosition,&selectPaletteCallback);
 
-        AddComponetToWorkSpaceArrayUI(&workSpaceCompsArray,selectedComp,mousePosition);
+        AddComponetToWorkSpaceArrayUI(&workSpaceCompsArray,selectedCompMetadata.comp,mousePosition);
+
+        SelectComponetOnClick(&selectedWorkSpaceCompMetadata,&workSpaceCompsArray,mousePosition,&selectWorkspaceCallback);
+
+        if(selectedWorkSpaceCompMetadata.comp.type != NONE){
+            printf("Componet Type %d\n",selectedWorkSpaceCompMetadata.comp.type);
+            // Move this componet around
+
+
+        }
 
         if(IsKeyReleased(KEY_R)){
-            selectedComp = (ComponetUI){.type = NONE};
+            selectedCompMetadata.comp = (ComponetUI){.type = NONE};
         }
 
         BeginDrawing();
@@ -518,7 +549,7 @@ int main(){
             DrawElectricalComponetsUI(&componets);
 
             // Draw the selected Electrical Componet
-            DrawMovingElectricalComponetUI(&selectedComp,mousePosition);
+            DrawMovingElectricalComponetUI(&selectedCompMetadata.comp,mousePosition);
 
             // Draw the WorkSpace Componets
             DrawElectricalComponetsUI(&workSpaceCompsArray);
