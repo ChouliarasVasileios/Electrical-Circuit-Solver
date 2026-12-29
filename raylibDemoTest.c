@@ -12,7 +12,7 @@
 #define ComponetPixelSize 32
 #define ComponetPadx 5
 #define ComponetPady 1
-#define PlacedComponetsInitLength 5
+#define ComponetsInitLength 5
 #define ComponetTerminalsLenght 3
 #define ComponetTerminalsColor RED
 
@@ -48,7 +48,7 @@ typedef struct{
     ComponetUI* copms;
     size_t count;
     size_t capacity;
-}PlacedComponetsArrayUI;
+}ComponetsArrayUI;
 
 typedef struct {
 
@@ -109,46 +109,52 @@ void DrawComponetTerminals(ComponetUI placedComp){
         };
         DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
     }
-    // Need to draw the terminal of each componet
-    
 }
 
 
 // Should be called inside the Begin - End (Drawing)
-void DrawElectricalComponetButtonUI(ComponetUI comp){
+void DrawElectricalComponetUI(ComponetUI* comp){
 
-    DrawRectangleRec(comp.rect,comp.color);
-    DrawTexture(comp.texture,comp.rect.x,comp.rect.y,WHITE);
+    DrawRectangleRec(comp->rect,comp->color);
+    DrawTexture(comp->texture,comp->rect.x,comp->rect.y,WHITE);
 }
 
-void DrawMovingElectricalComponetButtonUI(ComponetUI* comp, Vector2 mousePosition){
+
+void DrawElectricalComponetsUI(ComponetsArrayUI* array){
+
+    for(size_t i = 0; i < array->count; ++i){
+        DrawElectricalComponetUI(&array->copms[i]);
+    }
+
+    return;
+}
+
+void DrawMovingElectricalComponetUI(ComponetUI* comp, Vector2 mousePosition){
 
     if(comp->type == NONE){
         return; // Do nothing;
     }
 
-    // Need to validate that we pass by value and not by reference cause we will have problems
-    // A temp solution could be to create a new coponetUI and copy the values
     comp->rect.x = mousePosition.x;
     comp->rect.y = mousePosition.y;
-    DrawElectricalComponetButtonUI(*comp);
+    DrawElectricalComponetUI(comp);
     
 }
 
 //Passed by reference in case the array grew to much
-void DrawPlacedElectricalComponetButtonUI(PlacedComponetsArrayUI* placedCompsArray){
+// void DrawPlacedElectricalComponetButtonUI(ComponetsArrayUI* placedCompsArray){
 
-    for(size_t i = 0; i < placedCompsArray->count; ++i){
-        Rectangle rectPosition = placedCompsArray->copms[i].rect;
-        Vector2 position = {
-            .x = rectPosition.x,
-            .y = rectPosition.y
-        };
-        DrawMovingElectricalComponetButtonUI(&placedCompsArray->copms[i],position);
-        DrawComponetTerminals(placedCompsArray->copms[i]);
-    }
+//     for(size_t i = 0; i < placedCompsArray->count; ++i){
+//         Rectangle rectPosition = placedCompsArray->copms[i].rect;
+//         Vector2 position = {
+//             .x = rectPosition.x,
+//             .y = rectPosition.y
+//         };
+//         DrawMovingElectricalComponetButtonUI(&placedCompsArray->copms[i],position);
+//         DrawComponetTerminals(placedCompsArray->copms[i]);
+//     }
 
-}
+// }
 
 bool ButtonHovered(ComponetUI* comp,Vector2 mousePosition){
     if(CheckCollisionPointRec(mousePosition,comp->rect)){
@@ -186,53 +192,84 @@ bool ButtonIsPressed(ComponetUI* comp, Vector2 mousePosition){
     
 }
 
-ComponetUI ButtonsClicked(ComponetUI* comps, Vector2 mousePosition){
 
-    size_t i = 0;
-    while(comps[i].type != END){
+ComponetUI ButtonsClicked(ComponetsArrayUI* array, Vector2 mousePosition){
+
+    for(size_t i = 0; i < array->count; ++i){
         
-        if(ButtonClicked(&comps[i],mousePosition)){
-            comps[i].color = WHITE; // TODO: Reset Color to default | Temp solution
-            return comps[i];
+        if(ButtonClicked(&array->copms[i],mousePosition)){
+            array->copms[i].color = WHITE; // TODO: Reset Color to default | Temp solution
+            return array->copms[i];
         }
-
-        ++i;
     }
 
-    return comps[i];
+    return (ComponetUI) {
+        .type = NONE,
+    };
 }
 
-void GetSelectedComponetUI(ComponetUI* selectedComp,ComponetUI* componets,Vector2 mousePosition){
+void GetSelectedComponetUI(ComponetUI* selectedComp,ComponetsArrayUI* array,Vector2 mousePosition){
 
-    ComponetUI clickedComp = ButtonsClicked(componets,mousePosition);
+    ComponetUI clickedComp = ButtonsClicked(array,mousePosition);
 
-    if(clickedComp.type != END){
+    if(clickedComp.type != NONE){
         *selectedComp = clickedComp;
     }
 
 }
 
+ComponetsArrayUI InitArrayUI(void){
 
-void AddComponetsToPlacedArray(PlacedComponetsArrayUI* placedCompsArray, ComponetUI selectedComp,Vector2 mousePosition){
+    ComponetsArrayUI array = {
+        .copms = malloc(sizeof(ComponetUI)*ComponetsInitLength),
+        .count = 0,
+        .capacity = ComponetsInitLength
+    };
 
-    if(selectedComp.type != NONE && IsMouseButtonReleased(1)){
-
-        if(placedCompsArray->count >= placedCompsArray->capacity){
-            placedCompsArray->capacity = placedCompsArray->capacity * 2;
-            placedCompsArray->copms = realloc(placedCompsArray->copms,sizeof(ComponetUI)*placedCompsArray->capacity);
-        }
-
-        // Modify the position to the current position
-        selectedComp.rect.x = mousePosition.x;
-        selectedComp.rect.y = mousePosition.y;
-
-        // Then add it to the array
-        placedCompsArray->copms[placedCompsArray->count] = selectedComp;
-
-        ++placedCompsArray->count;
+    if(array.copms == NULL){
+        printf("Failed to allocate memory for the array - InitArray\n");
+        exit(1);
     }
 
+    return array;
 }
+
+void AddToArrayUI(ComponetsArrayUI* array, ComponetUI comp){
+    
+    // Resize the Array if need it
+    if(array->count >= array->capacity){
+        array->capacity = array->capacity * 2;
+        array->copms = realloc(array->copms,sizeof(ComponetUI)*array->capacity);
+    }
+
+    // Then Add it to the array
+    array->copms[array->count] = comp;
+
+    ++array->count;
+
+}
+
+
+// void AddComponetsToPlacedArray(ComponetsArrayUI* placedCompsArray, ComponetUI selectedComp,Vector2 mousePosition){
+
+//     if(selectedComp.type != NONE && IsMouseButtonReleased(1)){
+
+//         if(placedCompsArray->count >= placedCompsArray->capacity){
+//             placedCompsArray->capacity = placedCompsArray->capacity * 2;
+//             placedCompsArray->copms = realloc(placedCompsArray->copms,sizeof(ComponetUI)*placedCompsArray->capacity);
+//         }
+
+//         // Modify the position to the current position
+//         selectedComp.rect.x = mousePosition.x;
+//         selectedComp.rect.y = mousePosition.y;
+
+//         // Then add it to the array
+//         placedCompsArray->copms[placedCompsArray->count] = selectedComp;
+
+//         ++placedCompsArray->count;
+//     }
+
+// }
 
 // Need to remove an item from the array and then shift left all the other items to fix the indexing
 // reduce the count
@@ -428,19 +465,17 @@ ComponetType ToComponetType(char* filename){
     return type;
 }
 
-ComponetUI* InitElectricalComponets(){
+ComponetsArrayUI InitElectricalComponets(){
 
     Files files  = GetDirectoryFiles(ImageDirectory);
 
-    ComponetUI* componetsUI = malloc(sizeof(ComponetUI)*(files.count + 1));   // +1 for the END element
-    if(componetsUI == NULL){
-        printf("Failed to allocate memory for the componetsUI!");
-        exit(1);
-    }
+    ComponetUI comp;
+
+    ComponetsArrayUI componetsPalette = InitArrayUI();
 
     for(size_t i = 0; i < files.count; ++i){
 
-        componetsUI[i] = (ComponetUI) {
+        comp = (ComponetUI) {
             .rect = {i*(ComponetPixelSize + ComponetPadx),ComponetPady,ComponetPixelSize,ComponetPixelSize},
             .texture = GetComponetsTexture(files.fileNames[i]),
             .color = RED,
@@ -448,26 +483,14 @@ ComponetUI* InitElectricalComponets(){
             .terminals = GetComponetTerminalsByType(ToComponetType(files.fileNames[i]))
         };
 
+        AddToArrayUI(&componetsPalette,comp);
+
     }
 
-    // Last element: loops stop when they reach type END
-    componetsUI[files.count] = (ComponetUI) { .type = END };
-
-    return componetsUI;
+    return componetsPalette;
 }
 
 
-void DrawElectricalCompontsPalette(ComponetUI* componetsUI){
-
-    size_t i = 0;
-    while (componetsUI[i].type != END)
-    {
-        DrawElectricalComponetButtonUI(componetsUI[i]);
-        ++i;
-    }
-    return ;
-
-}
 
 void DrawWorkSpace(void){
     // TODO : make only the componets to be on the workspace not everywhere
@@ -485,12 +508,12 @@ int main(){
     InitWindow(WindowWidth,WindowHeight,"Simple Electrical Circuit Solver");
     SetTargetFPS(FPS);
 
-    ComponetUI* componets =  InitElectricalComponets();
+    ComponetsArrayUI componets =  InitElectricalComponets();
 
-    PlacedComponetsArrayUI placedCompsArray = {
-        .copms = malloc(sizeof(ComponetUI)*PlacedComponetsInitLength),
+    ComponetsArrayUI placedCompsArray = {
+        .copms = malloc(sizeof(ComponetUI)*ComponetsInitLength),
         .count = 0,
-        .capacity = PlacedComponetsInitLength
+        .capacity = ComponetsInitLength
     };
 
     ComponetUI selectedComp;
@@ -500,9 +523,9 @@ int main(){
 
         Vector2 mousePosition = GetMousePosition();
 
-        GetSelectedComponetUI(&selectedComp,componets,mousePosition);
+        GetSelectedComponetUI(&selectedComp,&componets,mousePosition);
 
-        AddComponetsToPlacedArray(&placedCompsArray,selectedComp,mousePosition);
+        // AddComponetsToPlacedArray(&placedCompsArray,selectedComp,mousePosition);
 
         if(IsKeyReleased(KEY_R)){
             selectedComp = (ComponetUI){.type = NONE};
@@ -513,11 +536,13 @@ int main(){
 
             DrawInfo(mousePosition);
 
-            DrawElectricalCompontsPalette(componets);
+            // Drawing the Palette of Electrical Componets
+            DrawElectricalComponetsUI(&componets);
 
-            DrawMovingElectricalComponetButtonUI(&selectedComp,mousePosition);
+            // Draw the selected Electrical Componet
+            DrawMovingElectricalComponetUI(&selectedComp,mousePosition);
 
-            DrawPlacedElectricalComponetButtonUI(&placedCompsArray);
+            // DrawPlacedElectricalComponetButtonUI(&placedCompsArray);
 
 
         EndDrawing();
