@@ -41,6 +41,7 @@ typedef struct {
     Color color;
     ComponetType type;
     Terminals terminals;
+    bool isInWorkSpace;
 
 } ComponetUI;
 
@@ -76,36 +77,36 @@ Terminals GetComponetTerminalsByType(ComponetType type){
     }
 }
 
-void DrawComponetTerminals(ComponetUI placedComp){
+void DrawComponetTerminals(ComponetUI* placedComp){
 
-    if(placedComp.terminals.left){
+    if(placedComp->terminals.left){
         Vector2 center = {
-            .x = placedComp.rect.x,
-            .y = placedComp.rect.y + ComponetPixelSize/2
+            .x = placedComp->rect.x,
+            .y = placedComp->rect.y + ComponetPixelSize/2
         };
         DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
     }
 
-    if(placedComp.terminals.right){
+    if(placedComp->terminals.right){
         Vector2 center = {
-            .x = placedComp.rect.x + ComponetPixelSize,
-            .y = placedComp.rect.y + ComponetPixelSize/2
+            .x = placedComp->rect.x + ComponetPixelSize,
+            .y = placedComp->rect.y + ComponetPixelSize/2
         };
         DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
     }
 
-    if(placedComp.terminals.top){
+    if(placedComp->terminals.top){
         Vector2 center = {
-            .x = placedComp.rect.x + ComponetPixelSize/2,
-            .y = placedComp.rect.y
+            .x = placedComp->rect.x + ComponetPixelSize/2,
+            .y = placedComp->rect.y
         };
         DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
     }
 
-    if(placedComp.terminals.bottom){
+    if(placedComp->terminals.bottom){
         Vector2 center = {
-            .x = placedComp.rect.x + ComponetPixelSize/2,
-            .y = placedComp.rect.y + ComponetPixelSize
+            .x = placedComp->rect.x + ComponetPixelSize/2,
+            .y = placedComp->rect.y + ComponetPixelSize
         };
         DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
     }
@@ -117,6 +118,9 @@ void DrawElectricalComponetUI(ComponetUI* comp){
 
     DrawRectangleRec(comp->rect,comp->color);
     DrawTexture(comp->texture,comp->rect.x,comp->rect.y,WHITE);
+    if(comp->isInWorkSpace){
+        DrawComponetTerminals(comp);
+    }
 }
 
 
@@ -140,21 +144,6 @@ void DrawMovingElectricalComponetUI(ComponetUI* comp, Vector2 mousePosition){
     DrawElectricalComponetUI(comp);
     
 }
-
-//Passed by reference in case the array grew to much
-// void DrawPlacedElectricalComponetButtonUI(ComponetsArrayUI* placedCompsArray){
-
-//     for(size_t i = 0; i < placedCompsArray->count; ++i){
-//         Rectangle rectPosition = placedCompsArray->copms[i].rect;
-//         Vector2 position = {
-//             .x = rectPosition.x,
-//             .y = rectPosition.y
-//         };
-//         DrawMovingElectricalComponetButtonUI(&placedCompsArray->copms[i],position);
-//         DrawComponetTerminals(placedCompsArray->copms[i]);
-//     }
-
-// }
 
 bool ButtonHovered(ComponetUI* comp,Vector2 mousePosition){
     if(CheckCollisionPointRec(mousePosition,comp->rect)){
@@ -249,27 +238,19 @@ void AddToArrayUI(ComponetsArrayUI* array, ComponetUI comp){
 
 }
 
+void AddComponetToWorkSpaceArrayUI(ComponetsArrayUI* workSpaceCompsArray, ComponetUI selectedComp,Vector2 mousePosition){
 
-// void AddComponetsToPlacedArray(ComponetsArrayUI* placedCompsArray, ComponetUI selectedComp,Vector2 mousePosition){
+    if(selectedComp.type != NONE && IsMouseButtonReleased(1)){
 
-//     if(selectedComp.type != NONE && IsMouseButtonReleased(1)){
+        // Modify the position to the current position
+        selectedComp.rect.x = mousePosition.x;
+        selectedComp.rect.y = mousePosition.y;
+        selectedComp.isInWorkSpace = true;
+        AddToArrayUI(workSpaceCompsArray,selectedComp);
+    }
 
-//         if(placedCompsArray->count >= placedCompsArray->capacity){
-//             placedCompsArray->capacity = placedCompsArray->capacity * 2;
-//             placedCompsArray->copms = realloc(placedCompsArray->copms,sizeof(ComponetUI)*placedCompsArray->capacity);
-//         }
 
-//         // Modify the position to the current position
-//         selectedComp.rect.x = mousePosition.x;
-//         selectedComp.rect.y = mousePosition.y;
-
-//         // Then add it to the array
-//         placedCompsArray->copms[placedCompsArray->count] = selectedComp;
-
-//         ++placedCompsArray->count;
-//     }
-
-// }
+}
 
 // Need to remove an item from the array and then shift left all the other items to fix the indexing
 // reduce the count
@@ -480,7 +461,8 @@ ComponetsArrayUI InitElectricalComponets(){
             .texture = GetComponetsTexture(files.fileNames[i]),
             .color = RED,
             .type = ToComponetType(files.fileNames[i]),
-            .terminals = GetComponetTerminalsByType(ToComponetType(files.fileNames[i]))
+            .terminals = GetComponetTerminalsByType(ToComponetType(files.fileNames[i])),
+            .isInWorkSpace = false
         };
 
         AddToArrayUI(&componetsPalette,comp);
@@ -510,11 +492,7 @@ int main(){
 
     ComponetsArrayUI componets =  InitElectricalComponets();
 
-    ComponetsArrayUI placedCompsArray = {
-        .copms = malloc(sizeof(ComponetUI)*ComponetsInitLength),
-        .count = 0,
-        .capacity = ComponetsInitLength
-    };
+    ComponetsArrayUI workSpaceCompsArray = InitArrayUI();
 
     ComponetUI selectedComp;
     // ComponetUI selectedPlacedComp;
@@ -525,7 +503,7 @@ int main(){
 
         GetSelectedComponetUI(&selectedComp,&componets,mousePosition);
 
-        // AddComponetsToPlacedArray(&placedCompsArray,selectedComp,mousePosition);
+        AddComponetToWorkSpaceArrayUI(&workSpaceCompsArray,selectedComp,mousePosition);
 
         if(IsKeyReleased(KEY_R)){
             selectedComp = (ComponetUI){.type = NONE};
@@ -542,7 +520,8 @@ int main(){
             // Draw the selected Electrical Componet
             DrawMovingElectricalComponetUI(&selectedComp,mousePosition);
 
-            // DrawPlacedElectricalComponetButtonUI(&placedCompsArray);
+            // Draw the WorkSpace Componets
+            DrawElectricalComponetsUI(&workSpaceCompsArray);
 
 
         EndDrawing();
