@@ -1,90 +1,28 @@
-#include <raylib.h>
-#include <stdbool.h>
+#include "raylibDemoTest.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <dirent.h>
 #include <string.h>
-#include <uuid/uuid.h>
 
-#define WindowWidth 1600
-#define WindowHeight 900
-#define FPS 60
-#define ImageDirectory "./ElectricalComponetsImages"
-#define ComponetPixelSize 32
-#define ComponetPadx 5
-#define ComponetPady 1
-#define ComponetsInitLength 5
-#define ComponetTerminalsLenght 3
-#define ComponetTerminalsColor RED
+Vector2 SubtractVector2(Vector2 a, Vector2 b){
 
-// Forward Declaration
+    return (Vector2){
+        .x = a.x - b.x,
+        .y = a.y - b.y
+    };
+}
 
-typedef struct ComponetUI ComponetUI;
-typedef struct ComponetsArrayUI ComponetsArrayUI;
+Vector2 AbstoluteVector2(Vector2 a){
+    if(a.x < 0){
+        a.x = -a.x;
+    }
 
-typedef struct {
+    if(a.y < 0){
+        a.y = -a.y;
+    }
 
-    bool (*func) (int button);
-    int button;
-
-}OnClickCallback;
-
-typedef enum{
-    NONE,
-    CAPACITOR,
-    DC_SOURCE,
-    GROUND,
-    INDUCTOR,
-    RESISTOR,
-} ComponetType;
-
-typedef struct{
-    bool left;
-    bool right;
-    bool top;
-    bool bottom;
-
-    // Null ptr if bool is false or not connected to anything else yet
-    // ComponetUI* leftComp;
-    // ComponetUI* rightComp;
-    // ComponetUI* topComp;
-    // ComponetUI* bottomComp;
-
-} Terminals;
-
-struct ComponetUI {
-
-    uuid_t id;
-    Rectangle rect;
-    Texture2D texture;
-    Color color;
-    ComponetType type;
-    Terminals terminals;
-    bool isInWorkSpace;
-
-};
-
-struct ComponetsArrayUI{
-    ComponetUI* copms;
-    size_t count;
-    size_t capacity;
-};
-
-typedef struct{
-
-    size_t index;
-    ComponetsArrayUI* array;
-    ComponetUI comp;
-
-} ComponetUIMetadata;
-
-typedef struct {
-
-    char** fileNames;
-    size_t count;
-    size_t capacity;
-
-} Files;
+    return a;
+}
 
 
 Terminals GetComponetTerminalsByType(ComponetType type){
@@ -143,6 +81,10 @@ void DrawComponetTerminals(ComponetUI* placedComp){
 // Should be called inside the Begin - End (Drawing)
 void DrawElectricalComponetUI(ComponetUI* comp){
 
+    if(comp->type == NONE){
+        return; // Do nothing;
+    }
+
     DrawRectangleRec(comp->rect,comp->color);
     DrawTexture(comp->texture,comp->rect.x,comp->rect.y,WHITE);
     if(comp->isInWorkSpace){
@@ -153,6 +95,10 @@ void DrawElectricalComponetUI(ComponetUI* comp){
 
 void DrawElectricalComponetsUI(ComponetsArrayUI* array){
 
+    if(array->count < 1){
+        return;
+    }
+
     for(size_t i = 0; i < array->count; ++i){
         DrawElectricalComponetUI(&array->copms[i]);
     }
@@ -160,16 +106,30 @@ void DrawElectricalComponetsUI(ComponetsArrayUI* array){
     return;
 }
 
-void DrawMovingElectricalComponetUI(ComponetUI* comp, Vector2 mousePosition){
+void DrawSelectFrame(Rectangle* selectFrame,Vector2 prePosition,Vector2 mousePosition,OnClickCallback* onclick){
 
-    if(comp->type == NONE){
-        return; // Do nothing;
+    // Not dragging: return an empty frame
+    if(!onclick->func(onclick->button)){
+        return;
     }
 
-    comp->rect.x = mousePosition.x;
-    comp->rect.y = mousePosition.y;
-    DrawElectricalComponetUI(comp);
-    
+    // The size is always positive
+    Vector2 size = AbstoluteVector2(SubtractVector2(mousePosition,prePosition));
+
+    // The top-left corner is the smaller x and the smaller y
+    Rectangle frame = {
+        .x = (mousePosition.x < prePosition.x) ? mousePosition.x : prePosition.x,
+        .y = (mousePosition.y < prePosition.y) ? mousePosition.y : prePosition.y,
+        .width = size.x,
+        .height = size.y
+    };
+
+    DrawRectangleRec(frame,Fade(BLUE,0.3f));
+    DrawRectangleLinesEx(frame,1,BLUE);
+
+    *selectFrame = frame;
+
+    return;
 }
 
 bool ButtonHovered(ComponetUI* comp,Vector2 mousePosition){
@@ -210,6 +170,33 @@ void SelectComponetOnClick(ComponetUIMetadata* outMetadata,ComponetsArrayUI* arr
     return;
 }
 
+void SelectFromFrameComponets(ComponetsArrayUI* outComps,ComponetsArrayUI* array, Rectangle* frame){
+
+    if(array->count < 1 || (frame->height == 0 && frame->width == 0)){
+        return;
+    }
+    
+    for(size_t i = 0; i < array->count; ++i){
+
+        if(CheckCollisionRecs(*frame,array->copms[i].rect)){
+            AddToArrayUI(outComps,array->copms[i],false);
+        }
+    }
+
+    return;
+}
+
+void MoveComponetAt(ComponetUI* comp,Vector2 position){
+
+    if(comp->type == NONE){
+        return; // Do Nothing
+    }
+
+    comp->rect.x = position.x;
+    comp->rect.y = position.y;
+
+}
+
 ComponetUIMetadata InitComponetUIMetadata(void){
 
     return (ComponetUIMetadata){
@@ -236,12 +223,35 @@ ComponetsArrayUI InitArrayUI(void){
     return array;
 }
 
-void AddToArrayUI(ComponetsArrayUI* array, ComponetUI comp){
+long IsOnArrayUI_Index(ComponetsArrayUI* array, ComponetUI* comp){
+
+    for(size_t i = 0; i < array->count;++i){
+        if(uuid_compare(array->copms[i].id,comp->id) == 0){
+            return i;
+        }
+    }
+
+    return -1;// Not found
+    
+}
+
+void UpdateArrayUI(ComponetsArrayUI* array, uuid_t compId){
+
+    
+
+}
+
+void AddToArrayUI(ComponetsArrayUI* array, ComponetUI comp, bool newId){
     
     // Resize the Array if need it
     if(array->count >= array->capacity){
         array->capacity = array->capacity * 2;
         array->copms = realloc(array->copms,sizeof(ComponetUI)*array->capacity);
+    }
+
+    // Generate New UUID before add it to array - Only False when you want to copy a componet from another array
+    if(newId){
+        uuid_generate(comp.id);
     }
 
     // Then Add it to the array
@@ -251,25 +261,58 @@ void AddToArrayUI(ComponetsArrayUI* array, ComponetUI comp){
 
 }
 
-void AddComponetToWorkSpaceArrayUI(ComponetsArrayUI* workSpaceCompsArray, ComponetUI selectedComp,Vector2 mousePosition){
+void RemoveFromArrayUI(ComponetsArrayUI* array, ComponetUI* comp){
 
-    if(selectedComp.type != NONE && IsMouseButtonReleased(1)){
-
-        // Modify the position to the current position
-        selectedComp.rect.x = mousePosition.x;
-        selectedComp.rect.y = mousePosition.y;
-        selectedComp.isInWorkSpace = true;
-        AddToArrayUI(workSpaceCompsArray,selectedComp);
+    // Invalid data or the comp not in the array or type conversion failed
+    long index = IsOnArrayUI_Index(array,comp);
+    if(array->count < 1 || index < 0 || (size_t)index >= array->count){
+        return;
     }
 
+    for(size_t i = index; i < array->count - 1; ++i){
+
+        // Shift left
+        array->copms[i] = array->copms[i + 1];
+
+    }
+
+    --array->count;
+
+    return;
 
 }
 
-// Need to remove an item from the array and then shift left all the other items to fix the indexing
-// reduce the count
-// void PopComponetFromPlaceArray(PlacedComponetsArrayUI* placedCompsArray, ComponetUI selectedComp,size_t selectedCompIndex){
+void AddComponetToWorkSpaceArrayUI(ComponetsArrayUI* workSpaceCompsArray, ComponetUI selectedComp, OnClickCallback* onclick){
 
-// }
+    if(selectedComp.type == NONE){
+        return; // Do nothing
+    }
+
+    if(onclick->func(onclick->button)){
+
+        selectedComp.isInWorkSpace = true;
+        AddToArrayUI(workSpaceCompsArray,selectedComp,true);
+    }
+
+}
+
+void RemoveComponetFromWorkSpaceArrayUI(ComponetsArrayUI* array,ComponetUIMetadata* compMetadata){
+
+    // Skip
+    if(compMetadata->comp.type == NONE){
+        return;
+    }
+
+    RemoveFromArrayUI(array,&compMetadata->comp);
+
+    // Is not part of the array anymore
+    compMetadata->index = -1;
+    compMetadata->array = NULL;
+    compMetadata->comp.isInWorkSpace = false;
+
+}
+
+
 
 Files GetDirectoryFiles(char* strDirectory){
 
@@ -478,7 +521,7 @@ ComponetsArrayUI InitElectricalComponets(){
             .isInWorkSpace = false
         };
 
-        AddToArrayUI(&componetsPalette,comp);
+        AddToArrayUI(&componetsPalette,comp,true);
 
     }
 
@@ -505,55 +548,79 @@ int main(){
 
     ComponetsArrayUI workSpaceCompsArray = InitArrayUI();
 
-    OnClickCallback selectPaletteCallback = {
-            .func = IsMouseButtonReleased,
-            .button = 0
-        };
+    OnClickCallback selectCallback = {
+        .func = IsMouseButtonReleased,
+        .button = 0
+    };
 
-    OnClickCallback selectWorkspaceCallback = {
+    OnClickCallback selectFrameCallback = {
         .func = IsMouseButtonDown,
         .button = 0
     };
 
+    OnClickCallback addToWorkSpaceCallback = {
+        .func = IsMouseButtonReleased,
+        .button = 1
+    };
+
     ComponetUIMetadata selectedCompMetadata = InitComponetUIMetadata();
-    ComponetUIMetadata selectedWorkSpaceCompMetadata = InitComponetUIMetadata();
+
+    ComponetsArrayUI selectedComponets = InitArrayUI();
+
+    Rectangle selectFrame = {0,0,0,0};
+    Vector2 prePosition = {0,0};
 
     while(!WindowShouldClose()){
 
+        // Should Do only the computation
+
         Vector2 mousePosition = GetMousePosition();
 
-        // Get Componet from palette to place in workspace
-        SelectComponetOnClick(&selectedCompMetadata,&componets,mousePosition,&selectPaletteCallback);
+        // Select the Palette Commponet
+        SelectComponetOnClick(&selectedCompMetadata,&componets,mousePosition,&selectCallback);
+        MoveComponetAt(&selectedCompMetadata.comp,mousePosition);
 
-        AddComponetToWorkSpaceArrayUI(&workSpaceCompsArray,selectedCompMetadata.comp,mousePosition);
+        // Add Palette Componet to WorkSpace to be drawn based on the action
+        AddComponetToWorkSpaceArrayUI(&workSpaceCompsArray,selectedCompMetadata.comp,&addToWorkSpaceCallback);
 
-        SelectComponetOnClick(&selectedWorkSpaceCompMetadata,&workSpaceCompsArray,mousePosition,&selectWorkspaceCallback);
+        // Select The WorkSpace Componet 
+        SelectComponetOnClick(&selectedCompMetadata,&workSpaceCompsArray,mousePosition,&selectCallback);
+        RemoveComponetFromWorkSpaceArrayUI(&workSpaceCompsArray,&selectedCompMetadata); //TODO: Instead of remove move and the add, we should just use Update with a pointer
+        MoveComponetAt(&selectedCompMetadata.comp,mousePosition);
 
-        if(selectedWorkSpaceCompMetadata.comp.type != NONE){
-            printf("Componet Type %d\n",selectedWorkSpaceCompMetadata.comp.type);
-            // Move this componet around
+        // Add the selected WorkSpace Componet back to workspace(in other position maybe) to be drawn based on the action
+        AddComponetToWorkSpaceArrayUI(&workSpaceCompsArray,selectedCompMetadata.comp,&addToWorkSpaceCallback);
 
+        SelectFromFrameComponets(&selectedComponets,&workSpaceCompsArray,&selectFrame);
 
-        }
-
+        // Clear the Selected Componet
         if(IsKeyReleased(KEY_R)){
-            selectedCompMetadata.comp = (ComponetUI){.type = NONE};
+            selectedCompMetadata = InitComponetUIMetadata();
         }
 
+        // Should do Only the Drawing
         BeginDrawing();
             ClearBackground(WHITE);
 
             DrawInfo(mousePosition);
 
-            // Drawing the Palette of Electrical Componets
+            // Drawing the Palette of Electrical Componets or the Selecte Componet from The WorkSpace
             DrawElectricalComponetsUI(&componets);
 
-            // Draw the selected Electrical Componet
-            DrawMovingElectricalComponetUI(&selectedCompMetadata.comp,mousePosition);
+            // Draw the selected Electrical Componet (From Palette)
+            DrawElectricalComponetUI(&selectedCompMetadata.comp);
 
             // Draw the WorkSpace Componets
             DrawElectricalComponetsUI(&workSpaceCompsArray);
 
+            // // Draw the Selected from Frame Componets
+            // DrawElectricalComponetsUI()
+
+            // Draw The Select Frame
+            if(IsMouseButtonPressed(0)){
+                prePosition = mousePosition;
+            }
+            DrawSelectFrame(&selectFrame,prePosition,mousePosition,&selectFrameCallback);
 
         EndDrawing();
 
