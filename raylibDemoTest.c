@@ -229,13 +229,13 @@ void MoveComponetBy(ComponetUI* comp,Vector2 step){
 }
 
 
-void MoveComponetsBy(ComponetsArrayUI* array,Vector2 step){
+void MoveComponetsBy(ComponetsArrayUI* array,Vector2 step, OnClickCallback* onclick){
 
     if(array->count < 1){
         return;
     }
 
-    if(IsMouseButtonDown(1)){
+    if(onclick->func(onclick->button)){
 
         for(size_t i = 0; i < array->count; ++i){
             
@@ -635,6 +635,10 @@ int main(){
         .button = 1
     };
 
+    OnClickCallback MoveMultipleComponetsCallback = {
+        .func = IsMouseButtonDown,
+        .button = 1
+    };
     ComponetUIMetadata selectedCompMetadata = InitComponetUIMetadata();
 
     ComponetsArrayUI selectedComponets = InitArrayUI();
@@ -653,6 +657,7 @@ int main(){
         }
 
         if(IsMouseButtonReleased(1)){
+            // After the Componets Is move clear the Select Array
             free(selectedComponets.copms);
             selectedComponets = InitArrayUI();
         }
@@ -671,7 +676,7 @@ int main(){
 
         SelectFromFrameComponets(&selectedComponets,&workSpaceCompsArray,&selectFrame);
         ChangeColorComponets(&selectedComponets);
-        MoveComponetsBy(&selectedComponets,GetMouseDelta());
+        MoveComponetsBy(&selectedComponets,GetMouseDelta(),&MoveMultipleComponetsCallback);
         UpdateMultipleArrayUI(&workSpaceCompsArray,&selectedComponets);
 
         // Clear the Selected Componet
