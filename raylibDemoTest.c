@@ -31,59 +31,83 @@ Vector2 AbstoluteVector2(Vector2 a){
     return a;
 }
 
+Terminals InitTerminalArray(size_t size){
+
+    Terminals terminalsArray = {
+        .terminals = malloc(sizeof(Terminal)*size),
+        .count = 0,
+        .capacity = size
+    };
+
+    if(terminalsArray.terminals == NULL){
+        printf("Failed to Allocate terminals!\n");
+        exit(1);
+    }
+
+    return terminalsArray;
+}
+
+// The position is relative to the top-left corner of the componet
+void SetTerminalPosition(Terminal* terminal, TerminalEnum terminalEnum){
+
+    terminal->side = terminalEnum;
+
+    switch (terminalEnum){
+        case LEFT:
+            terminal->pos = (Vector2){0,ComponetPixelSize/2};
+            break;
+        case RIGHT:
+            terminal->pos = (Vector2){ComponetPixelSize,ComponetPixelSize/2};
+            break;
+        case TOP:
+            terminal->pos = (Vector2){ComponetPixelSize/2,0};
+            break;
+        case BOTTOM:
+            terminal->pos = (Vector2){ComponetPixelSize/2,ComponetPixelSize};
+            break;
+        case NO_TERMINAL:
+        default:
+            terminal->pos = (Vector2){0,0};
+            break;
+    }
+
+}
 
 Terminals GetComponetTerminalsByType(ComponetType type){
+
+    Terminals array = {.terminals = NULL, .count = 0, .capacity = 0};
+
     switch (type){
+        // Componets with a left and a right terminal
         case CAPACITOR:
-            return (Terminals){true,true,false,false};
         case DC_SOURCE:
-            return (Terminals){true,true,false,false};
-        case GROUND:
-            return (Terminals){false,false,true,false};
         case INDUCTOR:
-            return (Terminals){true,true,false,false};
         case RESISTOR:
-            return (Terminals){true,true,false,false};
+            array = InitTerminalArray(2);
+            SetTerminalPosition(&array.terminals[0],LEFT);
+            SetTerminalPosition(&array.terminals[1],RIGHT);
+            array.count = 2;
+            break;
+        case GROUND:
+            array = InitTerminalArray(1);
+            SetTerminalPosition(&array.terminals[0],TOP);
+            array.count = 1;
+            break;
         default:
-            return (Terminals){false,false,false,false};
+            break; // No terminals
     }
+
+    return array;
 }
 
-void DrawComponetTerminals(ComponetUI* placedComp){
+// The terminal positions are relative, so add the position of the componet
+void DrawComponetTerminals(Terminals* terminals, Vector2 componetPosition){
 
-    if(placedComp->terminals.left){
-        Vector2 center = {
-            .x = placedComp->rect.x,
-            .y = placedComp->rect.y + ComponetPixelSize/2
-        };
-        DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
-    }
-
-    if(placedComp->terminals.right){
-        Vector2 center = {
-            .x = placedComp->rect.x + ComponetPixelSize,
-            .y = placedComp->rect.y + ComponetPixelSize/2
-        };
-        DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
-    }
-
-    if(placedComp->terminals.top){
-        Vector2 center = {
-            .x = placedComp->rect.x + ComponetPixelSize/2,
-            .y = placedComp->rect.y
-        };
-        DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
-    }
-
-    if(placedComp->terminals.bottom){
-        Vector2 center = {
-            .x = placedComp->rect.x + ComponetPixelSize/2,
-            .y = placedComp->rect.y + ComponetPixelSize
-        };
+    for(size_t i = 0; i < terminals->count; ++i){
+        Vector2 center = AddVector2(componetPosition,terminals->terminals[i].pos);
         DrawCircleV(center,ComponetTerminalsLenght,ComponetTerminalsColor);
     }
 }
-
 
 // Should be called inside the Begin - End (Drawing)
 void DrawElectricalComponetUI(ComponetUI* comp){
@@ -95,10 +119,9 @@ void DrawElectricalComponetUI(ComponetUI* comp){
     DrawRectangleRec(comp->rect,comp->color);
     DrawTexture(comp->texture,comp->rect.x,comp->rect.y,WHITE);
     if(comp->isInWorkSpace){
-        DrawComponetTerminals(comp);
+        DrawComponetTerminals(&comp->terminals,(Vector2){comp->rect.x,comp->rect.y});
     }
 }
-
 
 void DrawElectricalComponetsUI(ComponetsArrayUI* array){
 
@@ -140,6 +163,10 @@ void DrawSelectFrame(Rectangle* selectFrame,Vector2 prePosition,Vector2 mousePos
     return;
 }
 
+// bool TerminalHovered(ComponetUI comp,Vector2 mousePosition){
+//     CheckCollisionPointCircle
+// }
+
 bool ButtonHovered(ComponetUI* comp,Vector2 mousePosition){
     if(CheckCollisionPointRec(mousePosition,comp->rect)){
         comp->color = RAYWHITE;
@@ -148,7 +175,6 @@ bool ButtonHovered(ComponetUI* comp,Vector2 mousePosition){
     comp->color = WHITE;
     return false;
 }
-
 
 // Should be called outside the Begin - End (Drawing)
 bool isClicked(ComponetUI* comp,Vector2 mousePosition, OnClickCallback* onclick){
@@ -217,7 +243,7 @@ void MoveComponetsAt(ComponetsArrayUI* array,Vector2 position){
 
 }
 
-void MoveComponetBy(ComponetUI* comp,Vector2 step){
+void MoveComponetBy(ComponetUI* comp,Vector2 step){// TODO: May need modification to pass the onClick callback
 
     if(comp->type == NONE){
         return; // Do Nothing
@@ -227,7 +253,6 @@ void MoveComponetBy(ComponetUI* comp,Vector2 step){
     comp->rect.y = comp->rect.y + step.y;
 
 }
-
 
 void MoveComponetsBy(ComponetsArrayUI* array,Vector2 step, OnClickCallback* onclick){
 
@@ -383,8 +408,6 @@ void RemoveComponetFromWorkSpaceArrayUI(ComponetsArrayUI* array,ComponetUIMetada
     compMetadata->comp.isInWorkSpace = false;
 
 }
-
-
 
 Files GetDirectoryFiles(char* strDirectory){
 

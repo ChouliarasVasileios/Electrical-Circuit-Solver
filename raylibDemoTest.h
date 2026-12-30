@@ -38,18 +38,28 @@ typedef enum{
     RESISTOR,
 } ComponetType;
 
+typedef enum{
+    NO_TERMINAL,
+    LEFT,
+    RIGHT,
+    TOP,
+    BOTTOM
+
+}TerminalEnum;
+
 typedef struct{
-    bool left;
-    bool right;
-    bool top;
-    bool bottom;
 
-    // Null ptr if bool is false or not connected to anything else yet
-    // ComponetUI* leftComp;
-    // ComponetUI* rightComp;
-    // ComponetUI* topComp;
-    // ComponetUI* bottomComp;
+    TerminalEnum side;// May this be useless if we use different componets! | Idea: Should have a file that specify the terminal in the image frame, if we have that we can remove the enum
+    Vector2 pos;
 
+}Terminal;
+
+typedef struct{
+
+    Terminal* terminals;// A list of the terminal side and the position that is
+    size_t count;
+    size_t capacity;
+    
 } Terminals;
 
 struct ComponetUI {
@@ -63,6 +73,18 @@ struct ComponetUI {
     bool isInWorkSpace;
 
 };
+
+typedef struct {
+    ComponetUI* comp; // Pointer to a componet
+    Terminal wireTerminal;
+}WiredComponetUI;
+
+typedef struct{
+    WiredComponetUI* comps;// Array
+    size_t count;
+    size_t capacity;
+}WireUI;
+
 
 struct ComponetsArrayUI{
     ComponetUI* copms;
@@ -95,7 +117,7 @@ Vector2 SubtractVector2(Vector2 a, Vector2 b);
 Vector2 AbstoluteVector2(Vector2 a);
 
 // Drawing: call between BeginDrawing and EndDrawing
-void DrawComponetTerminals(ComponetUI* placedComp);
+void DrawComponetTerminals(Terminals* terminals, Vector2 componetPosition);
 void DrawElectricalComponetUI(ComponetUI* comp);
 void DrawElectricalComponetsUI(ComponetsArrayUI* array);
 void DrawSelectFrame(Rectangle* selectFrame,Vector2 prePosition,Vector2 mousePosition,OnClickCallback* onclick);
@@ -107,6 +129,10 @@ bool ButtonHovered(ComponetUI* comp,Vector2 mousePosition);
 bool isClicked(ComponetUI* comp,Vector2 mousePosition, OnClickCallback* onclick);
 void SelectComponetOnClick(ComponetUIMetadata* outMetadata,ComponetsArrayUI* array, Vector2 mousePosition,OnClickCallback* onclick);
 void SelectFromFrameComponets(ComponetsArrayUI* outComps,ComponetsArrayUI* array, Rectangle* frame);
+
+// Terminals
+Terminals InitTerminalArray(size_t size);
+void SetTerminalPosition(Terminal* terminal, TerminalEnum terminalEnum);
 
 // Componets
 Terminals GetComponetTerminalsByType(ComponetType type);
