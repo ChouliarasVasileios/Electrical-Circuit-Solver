@@ -90,6 +90,7 @@ typedef struct {
 // Function declarations
 
 // Vector helpers
+Vector2 AddVector2(Vector2 a, Vector2 b);
 Vector2 SubtractVector2(Vector2 a, Vector2 b);
 Vector2 AbstoluteVector2(Vector2 a);
 
@@ -111,6 +112,10 @@ void SelectFromFrameComponets(ComponetsArrayUI* outComps,ComponetsArrayUI* array
 Terminals GetComponetTerminalsByType(ComponetType type);
 ComponetType ToComponetType(char* filename);
 void MoveComponetAt(ComponetUI* comp,Vector2 position);
+void MoveComponetsAt(ComponetsArrayUI* array,Vector2 position);
+void MoveComponetBy(ComponetUI* comp,Vector2 step);
+void MoveComponetsBy(ComponetsArrayUI* array,Vector2 step, OnClickCallback* onclick);
+void ChangeColorComponets(ComponetsArrayUI* array);
 ComponetUIMetadata InitComponetUIMetadata(void);
 ComponetsArrayUI InitElectricalComponets(void);
 
@@ -118,6 +123,8 @@ ComponetsArrayUI InitElectricalComponets(void);
 ComponetsArrayUI InitArrayUI(void);
 long IsOnArrayUI_Index(ComponetsArrayUI* array, ComponetUI* comp);
 void AddToArrayUI(ComponetsArrayUI* array, ComponetUI comp, bool newId);
+void UpdateArrayUI(ComponetsArrayUI* array, ComponetUI* comp);
+void UpdateMultipleArrayUI(ComponetsArrayUI* array, ComponetsArrayUI* updateComp);
 void RemoveFromArrayUI(ComponetsArrayUI* array, ComponetUI* comp);
 void AddComponetToWorkSpaceArrayUI(ComponetsArrayUI* workSpaceCompsArray, ComponetUI selectedComp, OnClickCallback* onclick);
 void RemoveComponetFromWorkSpaceArrayUI(ComponetsArrayUI* array,ComponetUIMetadata* compMetadata);
