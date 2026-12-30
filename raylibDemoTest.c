@@ -4,6 +4,13 @@
 #include <dirent.h>
 #include <string.h>
 
+Vector2 AddVector2(Vector2 a, Vector2 b){
+    return (Vector2){
+        .x = a.x + b.x,
+        .y = a.y + b.y
+    };
+}
+
 Vector2 SubtractVector2(Vector2 a, Vector2 b){
 
     return (Vector2){
@@ -110,6 +117,7 @@ void DrawSelectFrame(Rectangle* selectFrame,Vector2 prePosition,Vector2 mousePos
 
     // Not dragging: return an empty frame
     if(!onclick->func(onclick->button)){
+        *selectFrame = (Rectangle){0,0,0,0};
         return;
     }
 
@@ -197,6 +205,55 @@ void MoveComponetAt(ComponetUI* comp,Vector2 position){
 
 }
 
+void MoveComponetsAt(ComponetsArrayUI* array,Vector2 position){
+
+    if(array->count < 1){
+        return;
+    }
+
+    for(size_t i = 0; i < array->count; ++i){
+        MoveComponetAt(&array->copms[i],position);
+    }
+
+}
+
+void MoveComponetBy(ComponetUI* comp,Vector2 step){
+
+    if(comp->type == NONE){
+        return; // Do Nothing
+    }
+
+    comp->rect.x = comp->rect.x + step.x;
+    comp->rect.y = comp->rect.y + step.y;
+
+}
+
+
+void MoveComponetsBy(ComponetsArrayUI* array,Vector2 step){
+
+    if(array->count < 1){
+        return;
+    }
+
+    if(IsMouseButtonDown(1)){
+
+        for(size_t i = 0; i < array->count; ++i){
+            
+            MoveComponetBy(&array->copms[i],step);
+        }
+    }
+}
+
+void ChangeColorComponets(ComponetsArrayUI* array){
+    if(array->count < 1){
+        return;
+    }
+
+    for(size_t i = 0; i < array->count; ++i){
+        array->copms[i].color = YELLOW;
+    }
+}
+
 ComponetUIMetadata InitComponetUIMetadata(void){
 
     return (ComponetUIMetadata){
@@ -235,9 +292,24 @@ long IsOnArrayUI_Index(ComponetsArrayUI* array, ComponetUI* comp){
     
 }
 
-void UpdateArrayUI(ComponetsArrayUI* array, uuid_t compId){
+void UpdateArrayUI(ComponetsArrayUI* array, ComponetUI* comp){
 
-    
+    long index = IsOnArrayUI_Index(array,comp);
+    if(array->count < 1 || index < 0 || (size_t)index >= array->count){
+        return;
+    }
+
+    array->copms[index] = *comp;
+
+    return;
+}
+
+void UpdateMultipleArrayUI(ComponetsArrayUI* array, ComponetsArrayUI* updateComp){
+
+    for(size_t i = 0; i < updateComp->count;++i){
+        UpdateArrayUI(array,&updateComp->copms[i]);
+    }
+
 
 }
 
@@ -575,6 +647,15 @@ int main(){
         // Should Do only the computation
 
         Vector2 mousePosition = GetMousePosition();
+        // Draw The Select Frame
+        if(IsMouseButtonPressed(0) || IsMouseButtonPressed(1)){
+            prePosition = mousePosition;
+        }
+
+        if(IsMouseButtonReleased(1)){
+            free(selectedComponets.copms);
+            selectedComponets = InitArrayUI();
+        }
 
         // Select the Palette Commponet
         SelectComponetOnClick(&selectedCompMetadata,&componets,mousePosition,&selectCallback);
@@ -585,13 +666,13 @@ int main(){
 
         // Select The WorkSpace Componet 
         SelectComponetOnClick(&selectedCompMetadata,&workSpaceCompsArray,mousePosition,&selectCallback);
-        RemoveComponetFromWorkSpaceArrayUI(&workSpaceCompsArray,&selectedCompMetadata); //TODO: Instead of remove move and the add, we should just use Update with a pointer
         MoveComponetAt(&selectedCompMetadata.comp,mousePosition);
-
-        // Add the selected WorkSpace Componet back to workspace(in other position maybe) to be drawn based on the action
-        AddComponetToWorkSpaceArrayUI(&workSpaceCompsArray,selectedCompMetadata.comp,&addToWorkSpaceCallback);
+        UpdateArrayUI(&workSpaceCompsArray,&selectedCompMetadata.comp);
 
         SelectFromFrameComponets(&selectedComponets,&workSpaceCompsArray,&selectFrame);
+        ChangeColorComponets(&selectedComponets);
+        MoveComponetsBy(&selectedComponets,GetMouseDelta());
+        UpdateMultipleArrayUI(&workSpaceCompsArray,&selectedComponets);
 
         // Clear the Selected Componet
         if(IsKeyReleased(KEY_R)){
@@ -613,14 +694,12 @@ int main(){
             // Draw the WorkSpace Componets
             DrawElectricalComponetsUI(&workSpaceCompsArray);
 
-            // // Draw the Selected from Frame Componets
-            // DrawElectricalComponetsUI()
+            if(selectedCompMetadata.comp.type == NONE){
 
-            // Draw The Select Frame
-            if(IsMouseButtonPressed(0)){
-                prePosition = mousePosition;
+                // Draw the Select Frame
+                DrawSelectFrame(&selectFrame,prePosition,mousePosition,&selectFrameCallback);
+
             }
-            DrawSelectFrame(&selectFrame,prePosition,mousePosition,&selectFrameCallback);
 
         EndDrawing();
 
